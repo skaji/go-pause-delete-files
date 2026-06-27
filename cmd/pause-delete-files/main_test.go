@@ -65,9 +65,43 @@ func TestParseDeleteForm(t *testing.T) {
 		t.Fatalf("submitValue = %q", got.submitValue)
 	}
 
+	wantFiles := []string{
+		"Example-0.01.meta",
+		"Example-0.01.readme",
+		"Example-0.01.tar.gz",
+	}
+	if !reflect.DeepEqual(got.files, wantFiles) {
+		t.Fatalf("files = %#v, want %#v", got.files, wantFiles)
+	}
+
 	wantValues := url.Values{"HIDDEN": []string{"token"}}
 	if !reflect.DeepEqual(got.values, wantValues) {
 		t.Fatalf("values = %#v, want %#v", got.values, wantValues)
+	}
+}
+
+func TestDeleteFormMissingFiles(t *testing.T) {
+	form := &deleteForm{
+		files: []string{
+			"Example-0.01.meta",
+			"Example-0.01.readme",
+		},
+	}
+
+	got := form.missingFiles([]string{
+		"Example-0.01.meta",
+		"Missing-0.01.tar.gz",
+		"Example-0.01.readme",
+		"Missing-0.01.tar.gz",
+		"Missing-0.02.tar.gz",
+	})
+
+	want := []string{
+		"Missing-0.01.tar.gz",
+		"Missing-0.02.tar.gz",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("missingFiles() = %#v, want %#v", got, want)
 	}
 }
 

@@ -83,6 +83,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if missing := form.missingFiles(files); len(missing) > 0 {
+		return fmt.Errorf("files not found in PAUSE delete form: %s", strings.Join(missing, ", "))
+	}
 	if err := client.deleteFiles(ctx, form, files); err != nil {
 		return err
 	}
@@ -184,8 +187,27 @@ func readDeleteList(path string) ([]string, error) {
 
 type deleteForm struct {
 	action      string
+	files       []string
 	values      url.Values
 	submitValue string
+}
+
+func (f *deleteForm) missingFiles(files []string) []string {
+	found := map[string]bool{}
+	for _, file := range f.files {
+		found[file] = true
+	}
+
+	seenMissing := map[string]bool{}
+	var missing []string
+	for _, file := range files {
+		if found[file] || seenMissing[file] {
+			continue
+		}
+		missing = append(missing, file)
+		seenMissing[file] = true
+	}
+	return missing
 }
 
 type deleteFormParser struct{}
@@ -250,7 +272,13 @@ func (p *deleteFormParser) parseDeleteForm(r io.Reader) (*deleteForm, error) {
 			form.submitValue = p.attr(n, "value")
 			return
 		}
-		if name == "" || name == fileInputName {
+		if name == fileInputName {
+			if value := p.attr(n, "value"); value != "" {
+				form.files = append(form.files, value)
+			}
+			return
+		}
+		if name == "" {
 			return
 		}
 		switch strings.ToLower(p.attr(n, "type")) {
@@ -259,6 +287,8 @@ func (p *deleteFormParser) parseDeleteForm(r io.Reader) (*deleteForm, error) {
 		}
 		form.values.Add(name, p.attr(n, "value"))
 	})
+	slices.Sort(form.files)
+	form.files = slices.Compact(form.files)
 
 	return form, nil
 }
