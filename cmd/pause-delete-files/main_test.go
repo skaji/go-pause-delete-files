@@ -19,14 +19,17 @@ const deleteFilesHTML = `
         <tr>
           <td><input type="checkbox" name="pause99_delete_files_FILE" value="Example-0.01.meta"></td>
           <td class="file">Example-0.01.meta</td>
+          <td class="modified">2026-06-01 00:00:00</td>
         </tr>
         <tr>
           <td><input type="checkbox" name="pause99_delete_files_FILE" value="Example-0.01.readme"></td>
           <td class="file">Example-0.01.readme</td>
+          <td class="modified">2026-06-02 00:00:00</td>
         </tr>
         <tr>
           <td><input type="checkbox" name="pause99_delete_files_FILE" value="Example-0.01.tar.gz"></td>
-          <td class="file">Example-0.01.tar.gz</td>
+          <td class="file indexed">Example-0.01.tar.gz [indexed]</td>
+          <td class="modified">2026-06-03 00:00:00</td>
         </tr>
       </table>
       <input type="submit" name="SUBMIT_pause99_delete_files_delete" value="delete selected files">
@@ -66,12 +69,16 @@ func TestParseFiles(t *testing.T) {
 	}
 
 	want := []string{
-		"Example-0.01.meta",
-		"Example-0.01.readme",
-		"Example-0.01.tar.gz",
+		"Example-0.01.meta\t2026-06-01 00:00:00\tfalse",
+		"Example-0.01.readme\t2026-06-02 00:00:00\tfalse",
+		"Example-0.01.tar.gz\t2026-06-03 00:00:00\ttrue",
 	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("parseFiles() = %#v, want %#v", got, want)
+	var gotTSV []string
+	for _, file := range got {
+		gotTSV = append(gotTSV, file.tsv())
+	}
+	if !reflect.DeepEqual(gotTSV, want) {
+		t.Fatalf("parseFiles() = %#v, want %#v", gotTSV, want)
 	}
 }
 
@@ -89,10 +96,10 @@ func TestParseDeleteForm(t *testing.T) {
 		t.Fatalf("submitValue = %q", got.submitValue)
 	}
 
-	wantFiles := []string{
-		"Example-0.01.meta",
-		"Example-0.01.readme",
-		"Example-0.01.tar.gz",
+	wantFiles := []listedFile{
+		{name: "Example-0.01.meta", modified: "2026-06-01 00:00:00", indexed: "false"},
+		{name: "Example-0.01.readme", modified: "2026-06-02 00:00:00", indexed: "false"},
+		{name: "Example-0.01.tar.gz", modified: "2026-06-03 00:00:00", indexed: "true"},
 	}
 	if !reflect.DeepEqual(got.files, wantFiles) {
 		t.Fatalf("files = %#v, want %#v", got.files, wantFiles)
@@ -106,9 +113,9 @@ func TestParseDeleteForm(t *testing.T) {
 
 func TestDeleteFormMissingFiles(t *testing.T) {
 	form := &deleteForm{
-		files: []string{
-			"Example-0.01.meta",
-			"Example-0.01.readme",
+		files: []listedFile{
+			{name: "Example-0.01.meta"},
+			{name: "Example-0.01.readme"},
 		},
 	}
 
@@ -136,9 +143,10 @@ func TestReadDeleteList(t *testing.T) {
 	}
 	_, err = file.WriteString(`
 # comment
-Example-0.01.meta
+Example-0.01.meta	2026-06-01 00:00:00	false
 
-Example-0.01.readme extra fields are ignored
+Example-0.01.readme	2026-06-02 00:00:00	false
+Example-0.01.tar.gz extra fields are not split without tabs
 `)
 	if err != nil {
 		t.Fatal(err)
@@ -152,7 +160,11 @@ Example-0.01.readme extra fields are ignored
 		t.Fatal(err)
 	}
 
-	want := []string{"Example-0.01.meta", "Example-0.01.readme"}
+	want := []string{
+		"Example-0.01.meta",
+		"Example-0.01.readme",
+		"Example-0.01.tar.gz extra fields are not split without tabs",
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("readDeleteList() = %#v, want %#v", got, want)
 	}

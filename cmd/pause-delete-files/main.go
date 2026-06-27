@@ -64,7 +64,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 			return err
 		}
 		for _, file := range files {
-			if _, err := fmt.Fprintln(stdout, file); err != nil {
+			if _, err := fmt.Fprintln(stdout, file.tsv()); err != nil {
 				return err
 			}
 		}
@@ -107,12 +107,16 @@ func readDeleteList(path string) ([]string, error) {
 	var files []string
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" || strings.HasPrefix(line, "#") {
+		line := scanner.Text()
+		if strings.TrimSpace(line) == "" {
 			continue
 		}
-		fields := strings.Fields(line)
-		files = append(files, fields[0])
+		name, _, _ := strings.Cut(line, "\t")
+		name = strings.TrimSpace(name)
+		if name == "" || strings.HasPrefix(name, "#") {
+			continue
+		}
+		files = append(files, name)
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, err
@@ -210,7 +214,7 @@ func (c *pauseClient) setAuth(req *http.Request) {
 
 type deleteForm struct {
 	action      string
-	files       []string
+	files       []listedFile
 	values      url.Values
 	submitValue string
 }
@@ -218,7 +222,7 @@ type deleteForm struct {
 func (f *deleteForm) missingFiles(files []string) []string {
 	found := map[string]bool{}
 	for _, file := range f.files {
-		found[file] = true
+		found[file.name] = true
 	}
 
 	seenMissing := map[string]bool{}
@@ -233,26 +237,40 @@ func (f *deleteForm) missingFiles(files []string) []string {
 	return missing
 }
 
+type listedFile struct {
+	name     string
+	modified string
+	indexed  string
+}
+
+func (f *listedFile) tsv() string {
+	return strings.Join([]string{f.name, f.modified, f.indexed}, "\t")
+}
+
 type deleteFormParser struct{}
 
-func (p *deleteFormParser) parseFiles(r io.Reader) ([]string, error) {
+func (p *deleteFormParser) parseFiles(r io.Reader) ([]listedFile, error) {
 	root, err := html.Parse(r)
 	if err != nil {
 		return nil, err
 	}
 
-	var files []string
+	var files []listedFile
 	p.walk(root, func(n *html.Node) {
 		if n.Type != html.ElementNode || n.Data != "input" || p.attr(n, "name") != fileInputName {
 			return
 		}
-		value := p.attr(n, "value")
-		if value != "" {
-			files = append(files, value)
+		file := p.listedFile(n)
+		if file.name != "" {
+			files = append(files, file)
 		}
 	})
-	slices.Sort(files)
-	return slices.Compact(files), nil
+	slices.SortFunc(files, func(a, b listedFile) int {
+		return strings.Compare(a.name, b.name)
+	})
+	return slices.CompactFunc(files, func(a, b listedFile) bool {
+		return a.name == b.name
+	}), nil
 }
 
 func (p *deleteFormParser) parseDeleteForm(r io.Reader) (*deleteForm, error) {
@@ -296,8 +314,9 @@ func (p *deleteFormParser) parseDeleteForm(r io.Reader) (*deleteForm, error) {
 			return
 		}
 		if name == fileInputName {
-			if value := p.attr(n, "value"); value != "" {
-				form.files = append(form.files, value)
+			file := p.listedFile(n)
+			if file.name != "" {
+				form.files = append(form.files, file)
 			}
 			return
 		}
@@ -310,10 +329,29 @@ func (p *deleteFormParser) parseDeleteForm(r io.Reader) (*deleteForm, error) {
 		}
 		form.values.Add(name, p.attr(n, "value"))
 	})
-	slices.Sort(form.files)
-	form.files = slices.Compact(form.files)
+	slices.SortFunc(form.files, func(a, b listedFile) int {
+		return strings.Compare(a.name, b.name)
+	})
+	form.files = slices.CompactFunc(form.files, func(a, b listedFile) bool {
+		return a.name == b.name
+	})
 
 	return form, nil
+}
+
+func (p *deleteFormParser) listedFile(input *html.Node) listedFile {
+	row := p.ancestor(input, "tr")
+	fileCell := p.elementByClass(row, "file")
+	indexed := "false"
+	if p.hasClass(fileCell, "indexed") {
+		indexed = "true"
+	}
+
+	return listedFile{
+		name:     p.attr(input, "value"),
+		modified: p.textByClass(row, "modified"),
+		indexed:  indexed,
+	}
 }
 
 func (p *deleteFormParser) findForm(root *html.Node) *html.Node {
@@ -335,6 +373,38 @@ func (p *deleteFormParser) findForm(root *html.Node) *html.Node {
 	return found
 }
 
+func (p *deleteFormParser) ancestor(n *html.Node, name string) *html.Node {
+	for n = n.Parent; n != nil; n = n.Parent {
+		if n.Type == html.ElementNode && n.Data == name {
+			return n
+		}
+	}
+	return nil
+}
+
+func (p *deleteFormParser) textByClass(root *html.Node, class string) string {
+	element := p.elementByClass(root, class)
+	if element == nil {
+		return ""
+	}
+	return p.text(element)
+}
+
+func (p *deleteFormParser) elementByClass(root *html.Node, class string) *html.Node {
+	if root == nil {
+		return nil
+	}
+
+	var element *html.Node
+	p.walk(root, func(n *html.Node) {
+		if element != nil || n.Type != html.ElementNode || !p.hasClass(n, class) {
+			return
+		}
+		element = n
+	})
+	return element
+}
+
 func (p *deleteFormParser) walk(n *html.Node, f func(*html.Node)) {
 	f(n)
 	for child := n.FirstChild; child != nil; child = child.NextSibling {
@@ -349,4 +419,26 @@ func (p *deleteFormParser) attr(n *html.Node, key string) string {
 		}
 	}
 	return ""
+}
+
+func (p *deleteFormParser) hasClass(n *html.Node, class string) bool {
+	if n == nil {
+		return false
+	}
+	for _, got := range strings.Fields(p.attr(n, "class")) {
+		if got == class {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *deleteFormParser) text(n *html.Node) string {
+	var fields []string
+	p.walk(n, func(n *html.Node) {
+		if n.Type == html.TextNode {
+			fields = append(fields, strings.Fields(n.Data)...)
+		}
+	})
+	return strings.Join(fields, " ")
 }
