@@ -120,7 +120,7 @@ func (c *pauseClient) getDeleteFilesPage(ctx context.Context) ([]byte, error) {
 	return io.ReadAll(resp.Body)
 }
 
-func (c *pauseClient) deleteFiles(ctx context.Context, form deleteForm, files []string) error {
+func (c *pauseClient) deleteFiles(ctx context.Context, form *deleteForm, files []string) error {
 	values := url.Values{}
 	for key, vals := range form.values {
 		for _, val := range vals {
@@ -210,15 +210,15 @@ func (p *deleteFormParser) parseFiles(r io.Reader) ([]string, error) {
 	return slices.Compact(files), nil
 }
 
-func (p *deleteFormParser) parseDeleteForm(r io.Reader) (deleteForm, error) {
+func (p *deleteFormParser) parseDeleteForm(r io.Reader) (*deleteForm, error) {
 	root, err := html.Parse(r)
 	if err != nil {
-		return deleteForm{}, err
+		return nil, err
 	}
 
 	formNode := p.findForm(root)
 	if formNode == nil {
-		return deleteForm{}, fmt.Errorf("could not find form containing %s", fileInputName)
+		return nil, fmt.Errorf("could not find form containing %s", fileInputName)
 	}
 
 	action := p.attr(formNode, "action")
@@ -227,16 +227,16 @@ func (p *deleteFormParser) parseDeleteForm(r io.Reader) (deleteForm, error) {
 	} else {
 		base, err := url.Parse(deleteFilesURL)
 		if err != nil {
-			return deleteForm{}, err
+			return nil, err
 		}
 		ref, err := url.Parse(action)
 		if err != nil {
-			return deleteForm{}, err
+			return nil, err
 		}
 		action = base.ResolveReference(ref).String()
 	}
 
-	form := deleteForm{
+	form := &deleteForm{
 		action:      action,
 		values:      url.Values{},
 		submitValue: "Delete",
