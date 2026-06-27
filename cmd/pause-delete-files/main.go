@@ -342,9 +342,9 @@ func (p *deleteFormParser) parseDeleteForm(r io.Reader) (*deleteForm, error) {
 func (p *deleteFormParser) listedFile(input *html.Node) listedFile {
 	row := p.ancestor(input, "tr")
 	fileCell := p.elementByClass(row, "file")
-	indexed := "false"
+	indexed := "NA"
 	if p.hasClass(fileCell, "indexed") {
-		indexed = "true"
+		indexed = "indexed"
 	}
 
 	return listedFile{

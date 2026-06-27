@@ -69,9 +69,9 @@ func TestParseFiles(t *testing.T) {
 	}
 
 	want := []string{
-		"Example-0.01.meta\t2026-06-01T00:00:00Z\tfalse",
-		"Example-0.01.readme\t2026-06-02T00:00:00Z\tfalse",
-		"Example-0.01.tar.gz\t2026-06-03T00:00:00Z\ttrue",
+		"Example-0.01.meta\t2026-06-01T00:00:00Z\tNA",
+		"Example-0.01.readme\t2026-06-02T00:00:00Z\tNA",
+		"Example-0.01.tar.gz\t2026-06-03T00:00:00Z\tindexed",
 	}
 	var gotTSV []string
 	for _, file := range got {
@@ -97,9 +97,9 @@ func TestParseDeleteForm(t *testing.T) {
 	}
 
 	wantFiles := []listedFile{
-		{name: "Example-0.01.meta", modified: "2026-06-01T00:00:00Z", indexed: "false"},
-		{name: "Example-0.01.readme", modified: "2026-06-02T00:00:00Z", indexed: "false"},
-		{name: "Example-0.01.tar.gz", modified: "2026-06-03T00:00:00Z", indexed: "true"},
+		{name: "Example-0.01.meta", modified: "2026-06-01T00:00:00Z", indexed: "NA"},
+		{name: "Example-0.01.readme", modified: "2026-06-02T00:00:00Z", indexed: "NA"},
+		{name: "Example-0.01.tar.gz", modified: "2026-06-03T00:00:00Z", indexed: "indexed"},
 	}
 	if !reflect.DeepEqual(got.files, wantFiles) {
 		t.Fatalf("files = %#v, want %#v", got.files, wantFiles)
@@ -143,9 +143,9 @@ func TestReadDeleteList(t *testing.T) {
 	}
 	_, err = file.WriteString(`
 # comment
-Example-0.01.meta	2026-06-01 00:00:00	false
+Example-0.01.meta	2026-06-01 00:00:00	NA
 
-Example-0.01.readme	2026-06-02 00:00:00	false
+Example-0.01.readme	2026-06-02 00:00:00	NA
 Example-0.01.tar.gz extra fields are not split without tabs
 `)
 	if err != nil {
