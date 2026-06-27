@@ -56,8 +56,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 
+	parser := &deleteFormParser{}
+
 	if len(args) == 0 {
-		files, err := parseFiles(bytes.NewReader(page))
+		files, err := parser.parseFiles(bytes.NewReader(page))
 		if err != nil {
 			return err
 		}
@@ -77,7 +79,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return errors.New("no files to delete")
 	}
 
-	form, err := parseDeleteForm(bytes.NewReader(page))
+	form, err := parser.parseDeleteForm(bytes.NewReader(page))
 	if err != nil {
 		return err
 	}
@@ -186,18 +188,20 @@ type deleteForm struct {
 	submitValue string
 }
 
-func parseFiles(r io.Reader) ([]string, error) {
+type deleteFormParser struct{}
+
+func (p *deleteFormParser) parseFiles(r io.Reader) ([]string, error) {
 	root, err := html.Parse(r)
 	if err != nil {
 		return nil, err
 	}
 
 	var files []string
-	walk(root, func(n *html.Node) {
-		if n.Type != html.ElementNode || n.Data != "input" || attr(n, "name") != fileInputName {
+	p.walk(root, func(n *html.Node) {
+		if n.Type != html.ElementNode || n.Data != "input" || p.attr(n, "name") != fileInputName {
 			return
 		}
-		value := attr(n, "value")
+		value := p.attr(n, "value")
 		if value != "" {
 			files = append(files, value)
 		}
@@ -206,18 +210,18 @@ func parseFiles(r io.Reader) ([]string, error) {
 	return slices.Compact(files), nil
 }
 
-func parseDeleteForm(r io.Reader) (deleteForm, error) {
+func (p *deleteFormParser) parseDeleteForm(r io.Reader) (deleteForm, error) {
 	root, err := html.Parse(r)
 	if err != nil {
 		return deleteForm{}, err
 	}
 
-	formNode := findForm(root)
+	formNode := p.findForm(root)
 	if formNode == nil {
 		return deleteForm{}, fmt.Errorf("could not find form containing %s", fileInputName)
 	}
 
-	action := attr(formNode, "action")
+	action := p.attr(formNode, "action")
 	if action == "" {
 		action = deleteFilesURL
 	} else {
@@ -237,37 +241,37 @@ func parseDeleteForm(r io.Reader) (deleteForm, error) {
 		values:      url.Values{},
 		submitValue: "Delete",
 	}
-	walk(formNode, func(n *html.Node) {
+	p.walk(formNode, func(n *html.Node) {
 		if n.Type != html.ElementNode || n.Data != "input" {
 			return
 		}
-		name := attr(n, "name")
+		name := p.attr(n, "name")
 		if name == deleteButton {
-			form.submitValue = attr(n, "value")
+			form.submitValue = p.attr(n, "value")
 			return
 		}
 		if name == "" || name == fileInputName {
 			return
 		}
-		switch strings.ToLower(attr(n, "type")) {
+		switch strings.ToLower(p.attr(n, "type")) {
 		case "checkbox", "radio", "submit", "button", "image", "file":
 			return
 		}
-		form.values.Add(name, attr(n, "value"))
+		form.values.Add(name, p.attr(n, "value"))
 	})
 
 	return form, nil
 }
 
-func findForm(root *html.Node) *html.Node {
+func (p *deleteFormParser) findForm(root *html.Node) *html.Node {
 	var found *html.Node
-	walk(root, func(n *html.Node) {
+	p.walk(root, func(n *html.Node) {
 		if found != nil || n.Type != html.ElementNode || n.Data != "form" {
 			return
 		}
 		hasFileInput := false
-		walk(n, func(child *html.Node) {
-			if child.Type == html.ElementNode && child.Data == "input" && attr(child, "name") == fileInputName {
+		p.walk(n, func(child *html.Node) {
+			if child.Type == html.ElementNode && child.Data == "input" && p.attr(child, "name") == fileInputName {
 				hasFileInput = true
 			}
 		})
@@ -278,14 +282,14 @@ func findForm(root *html.Node) *html.Node {
 	return found
 }
 
-func walk(n *html.Node, f func(*html.Node)) {
+func (p *deleteFormParser) walk(n *html.Node, f func(*html.Node)) {
 	f(n)
 	for child := n.FirstChild; child != nil; child = child.NextSibling {
-		walk(child, f)
+		p.walk(child, f)
 	}
 }
 
-func attr(n *html.Node, key string) string {
+func (p *deleteFormParser) attr(n *html.Node, key string) string {
 	for _, a := range n.Attr {
 		if a.Key == key {
 			return a.Val

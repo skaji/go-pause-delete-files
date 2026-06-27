@@ -35,7 +35,8 @@ const deleteFilesHTML = `
 `
 
 func TestParseFiles(t *testing.T) {
-	got, err := parseFiles(strings.NewReader(deleteFilesHTML))
+	parser := &deleteFormParser{}
+	got, err := parser.parseFiles(strings.NewReader(deleteFilesHTML))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +52,8 @@ func TestParseFiles(t *testing.T) {
 }
 
 func TestParseDeleteForm(t *testing.T) {
-	got, err := parseDeleteForm(strings.NewReader(deleteFilesHTML))
+	parser := &deleteFormParser{}
+	got, err := parser.parseDeleteForm(strings.NewReader(deleteFilesHTML))
 	if err != nil {
 		t.Fatal(err)
 	}
