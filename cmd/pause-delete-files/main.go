@@ -214,7 +214,7 @@ func (c *pauseClient) setAuth(req *http.Request) {
 
 type deleteForm struct {
 	action      string
-	files       []listedFile
+	files       []*listedFile
 	values      url.Values
 	submitValue string
 }
@@ -249,26 +249,26 @@ func (f *listedFile) tsv() string {
 
 type deleteFormParser struct{}
 
-func (p *deleteFormParser) parseFiles(r io.Reader) ([]listedFile, error) {
+func (p *deleteFormParser) parseFiles(r io.Reader) ([]*listedFile, error) {
 	root, err := html.Parse(r)
 	if err != nil {
 		return nil, err
 	}
 
-	var files []listedFile
+	var files []*listedFile
 	p.walkHTML(root, func(n *html.Node) {
 		if n.Type != html.ElementNode || n.Data != "input" || p.htmlAttr(n, "name") != fileInputName {
 			return
 		}
 		file := p.listedFileFromInput(n)
-		if file.name != "" {
+		if file != nil {
 			files = append(files, file)
 		}
 	})
-	slices.SortFunc(files, func(a, b listedFile) int {
+	slices.SortFunc(files, func(a, b *listedFile) int {
 		return strings.Compare(a.name, b.name)
 	})
-	return slices.CompactFunc(files, func(a, b listedFile) bool {
+	return slices.CompactFunc(files, func(a, b *listedFile) bool {
 		return a.name == b.name
 	}), nil
 }
@@ -315,7 +315,7 @@ func (p *deleteFormParser) parseDeleteForm(r io.Reader) (*deleteForm, error) {
 		}
 		if name == fileInputName {
 			file := p.listedFileFromInput(n)
-			if file.name != "" {
+			if file != nil {
 				form.files = append(form.files, file)
 			}
 			return
@@ -329,20 +329,24 @@ func (p *deleteFormParser) parseDeleteForm(r io.Reader) (*deleteForm, error) {
 		}
 		form.values.Add(name, p.htmlAttr(n, "value"))
 	})
-	slices.SortFunc(form.files, func(a, b listedFile) int {
+	slices.SortFunc(form.files, func(a, b *listedFile) int {
 		return strings.Compare(a.name, b.name)
 	})
-	form.files = slices.CompactFunc(form.files, func(a, b listedFile) bool {
+	form.files = slices.CompactFunc(form.files, func(a, b *listedFile) bool {
 		return a.name == b.name
 	})
 
 	return form, nil
 }
 
-func (p *deleteFormParser) listedFileFromInput(input *html.Node) listedFile {
+func (p *deleteFormParser) listedFileFromInput(input *html.Node) *listedFile {
+	name := p.htmlAttr(input, "value")
+	if name == "" {
+		return nil
+	}
 	row := p.htmlAncestor(input, "tr")
-	return listedFile{
-		name:     p.htmlAttr(input, "value"),
+	return &listedFile{
+		name:     name,
 		modified: p.listedFileModified(row),
 		indexed:  p.listedFileIndexed(row),
 	}

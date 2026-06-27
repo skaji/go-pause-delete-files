@@ -96,7 +96,7 @@ func TestParseDeleteForm(t *testing.T) {
 		t.Fatalf("submitValue = %q", got.submitValue)
 	}
 
-	wantFiles := []listedFile{
+	wantFiles := []*listedFile{
 		{name: "Example-0.01.meta", modified: "2026-06-01T00:00:00Z", indexed: "NA"},
 		{name: "Example-0.01.readme", modified: "2026-06-02T00:00:00Z", indexed: "NA"},
 		{name: "Example-0.01.tar.gz", modified: "2026-06-03T00:00:00Z", indexed: "indexed"},
@@ -113,7 +113,7 @@ func TestParseDeleteForm(t *testing.T) {
 
 func TestDeleteFormMissingFiles(t *testing.T) {
 	form := &deleteForm{
-		files: []listedFile{
+		files: []*listedFile{
 			{name: "Example-0.01.meta"},
 			{name: "Example-0.01.readme"},
 		},
