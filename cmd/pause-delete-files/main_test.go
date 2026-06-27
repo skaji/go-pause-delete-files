@@ -19,17 +19,17 @@ const deleteFilesHTML = `
         <tr>
           <td><input type="checkbox" name="pause99_delete_files_FILE" value="Example-0.01.meta"></td>
           <td class="file">Example-0.01.meta</td>
-          <td class="modified">2026-06-01 00:00:00</td>
+          <td class="modified">Mon, 01 Jun 2026 00:00:00 GMT</td>
         </tr>
         <tr>
           <td><input type="checkbox" name="pause99_delete_files_FILE" value="Example-0.01.readme"></td>
           <td class="file">Example-0.01.readme</td>
-          <td class="modified">2026-06-02 00:00:00</td>
+          <td class="modified">Tue, 02 Jun 2026 00:00:00 GMT</td>
         </tr>
         <tr>
           <td><input type="checkbox" name="pause99_delete_files_FILE" value="Example-0.01.tar.gz"></td>
           <td class="file indexed">Example-0.01.tar.gz [indexed]</td>
-          <td class="modified">2026-06-03 00:00:00</td>
+          <td class="modified">Wed, 03 Jun 2026 00:00:00 GMT</td>
         </tr>
       </table>
       <input type="submit" name="SUBMIT_pause99_delete_files_delete" value="delete selected files">
@@ -69,9 +69,9 @@ func TestParseFiles(t *testing.T) {
 	}
 
 	want := []string{
-		"Example-0.01.meta\t2026-06-01 00:00:00\tfalse",
-		"Example-0.01.readme\t2026-06-02 00:00:00\tfalse",
-		"Example-0.01.tar.gz\t2026-06-03 00:00:00\ttrue",
+		"Example-0.01.meta\t2026-06-01T00:00:00Z\tfalse",
+		"Example-0.01.readme\t2026-06-02T00:00:00Z\tfalse",
+		"Example-0.01.tar.gz\t2026-06-03T00:00:00Z\ttrue",
 	}
 	var gotTSV []string
 	for _, file := range got {
@@ -97,9 +97,9 @@ func TestParseDeleteForm(t *testing.T) {
 	}
 
 	wantFiles := []listedFile{
-		{name: "Example-0.01.meta", modified: "2026-06-01 00:00:00", indexed: "false"},
-		{name: "Example-0.01.readme", modified: "2026-06-02 00:00:00", indexed: "false"},
-		{name: "Example-0.01.tar.gz", modified: "2026-06-03 00:00:00", indexed: "true"},
+		{name: "Example-0.01.meta", modified: "2026-06-01T00:00:00Z", indexed: "false"},
+		{name: "Example-0.01.readme", modified: "2026-06-02T00:00:00Z", indexed: "false"},
+		{name: "Example-0.01.tar.gz", modified: "2026-06-03T00:00:00Z", indexed: "true"},
 	}
 	if !reflect.DeepEqual(got.files, wantFiles) {
 		t.Fatalf("files = %#v, want %#v", got.files, wantFiles)

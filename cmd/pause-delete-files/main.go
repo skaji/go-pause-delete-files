@@ -349,7 +349,7 @@ func (p *deleteFormParser) listedFile(input *html.Node) listedFile {
 
 	return listedFile{
 		name:     p.attr(input, "value"),
-		modified: p.textByClass(row, "modified"),
+		modified: p.modified(row),
 		indexed:  indexed,
 	}
 }
@@ -403,6 +403,18 @@ func (p *deleteFormParser) elementByClass(root *html.Node, class string) *html.N
 		element = n
 	})
 	return element
+}
+
+func (p *deleteFormParser) modified(row *html.Node) string {
+	value := p.textByClass(row, "modified")
+	if value == "" {
+		return ""
+	}
+	t, err := time.Parse(time.RFC1123, value)
+	if err != nil {
+		return value
+	}
+	return t.UTC().Format(time.RFC3339)
 }
 
 func (p *deleteFormParser) walk(n *html.Node, f func(*html.Node)) {
