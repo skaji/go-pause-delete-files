@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -21,30 +22,28 @@ const (
 
 	fileInputName    = "pause99_delete_files_FILE"
 	deleteButton     = "SUBMIT_pause99_delete_files_delete"
-	pauseUsername    = "PAUSE_USERNAME"
-	pausePassword    = "PAUSE_PASSWORD"
 	defaultUserAgent = "pause-delete-files"
 )
 
 func main() {
-	if err := run(os.Args[1:], os.Stdout, os.Stderr); err != nil {
+	if err := run(context.Background(), os.Args[1:], os.Stdout, os.Stderr); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run(args []string, stdout, stderr io.Writer) error {
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) > 1 {
 		return fmt.Errorf("usage: pause-delete-files [delete-files.txt]")
 	}
 
-	username := os.Getenv(pauseUsername)
-	password := os.Getenv(pausePassword)
+	username := os.Getenv("PAUSE_USERNAME")
+	password := os.Getenv("PAUSE_PASSWORD")
 	if username == "" || password == "" {
-		return fmt.Errorf("set both %s and %s", pauseUsername, pausePassword)
+		return fmt.Errorf("set both PAUSE_USERNAME and PAUSE_PASSWORD")
 	}
 
-	client := pauseClient{
+	client := &pauseClient{
 		username: username,
 		password: password,
 		httpClient: &http.Client{
@@ -52,7 +51,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 		},
 	}
 
-	page, err := client.getDeleteFilesPage()
+	page, err := client.getDeleteFilesPage(ctx)
 	if err != nil {
 		return err
 	}
@@ -82,7 +81,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err := client.deleteFiles(form, files); err != nil {
+	if err := client.deleteFiles(ctx, form, files); err != nil {
 		return err
 	}
 
@@ -96,8 +95,8 @@ type pauseClient struct {
 	httpClient *http.Client
 }
 
-func (c pauseClient) getDeleteFilesPage() ([]byte, error) {
-	req, err := http.NewRequest(http.MethodGet, deleteFilesURL, nil)
+func (c *pauseClient) getDeleteFilesPage(ctx context.Context) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, deleteFilesURL, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +106,10 @@ func (c pauseClient) getDeleteFilesPage() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = resp.Body.Close() }()
+	defer func() {
+		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
+	}()
 
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("GET %s: %s", deleteFilesURL, resp.Status)
@@ -116,7 +118,7 @@ func (c pauseClient) getDeleteFilesPage() ([]byte, error) {
 	return io.ReadAll(resp.Body)
 }
 
-func (c pauseClient) deleteFiles(form deleteForm, files []string) error {
+func (c *pauseClient) deleteFiles(ctx context.Context, form deleteForm, files []string) error {
 	values := url.Values{}
 	for key, vals := range form.values {
 		for _, val := range vals {
@@ -136,7 +138,7 @@ func (c pauseClient) deleteFiles(form deleteForm, files []string) error {
 	var err error
 	switch strings.ToUpper(form.method) {
 	case http.MethodPost:
-		req, err = http.NewRequest(http.MethodPost, form.action, strings.NewReader(values.Encode()))
+		req, err = http.NewRequestWithContext(ctx, http.MethodPost, form.action, strings.NewReader(values.Encode()))
 		if err == nil {
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		}
@@ -152,7 +154,7 @@ func (c pauseClient) deleteFiles(form deleteForm, files []string) error {
 			}
 		}
 		u.RawQuery = query.Encode()
-		req, err = http.NewRequest(http.MethodGet, u.String(), nil)
+		req, err = http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	default:
 		return fmt.Errorf("unsupported form method %q", form.method)
 	}
@@ -165,7 +167,10 @@ func (c pauseClient) deleteFiles(form deleteForm, files []string) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = resp.Body.Close() }()
+	defer func() {
+		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
+	}()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("%s %s: %s", req.Method, req.URL, resp.Status)
@@ -173,7 +178,7 @@ func (c pauseClient) deleteFiles(form deleteForm, files []string) error {
 	return nil
 }
 
-func (c pauseClient) setAuth(req *http.Request) {
+func (c *pauseClient) setAuth(req *http.Request) {
 	req.SetBasicAuth(c.username, c.password)
 	req.Header.Set("User-Agent", defaultUserAgent)
 }
