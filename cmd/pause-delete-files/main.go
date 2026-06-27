@@ -26,13 +26,13 @@ const (
 )
 
 func main() {
-	if err := run(context.Background(), os.Args[1:], os.Stdout, os.Stderr); err != nil {
+	if err := run(context.Background(), os.Args[1:], os.Stdin, os.Stdout, os.Stderr); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if len(args) > 1 {
 		return fmt.Errorf("usage: pause-delete-files [delete-files.txt]")
 	}
@@ -86,12 +86,35 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if missing := form.missingFiles(files); len(missing) > 0 {
 		return fmt.Errorf("files not found in PAUSE delete form: %s", strings.Join(missing, ", "))
 	}
+	if err := confirmDelete(stdin, stderr, len(files)); err != nil {
+		return err
+	}
 	if err := client.deleteFiles(ctx, form, files); err != nil {
 		return err
 	}
 
 	_, err = fmt.Fprintf(stderr, "deleted %d files\n", len(files))
 	return err
+}
+
+func confirmDelete(r io.Reader, w io.Writer, n int) error {
+	if _, err := fmt.Fprintf(w, "Are you sure to delete %d files? ", n); err != nil {
+		return err
+	}
+
+	scanner := bufio.NewScanner(r)
+	if !scanner.Scan() {
+		if err := scanner.Err(); err != nil {
+			return err
+		}
+		return errors.New("delete canceled")
+	}
+
+	answer := strings.ToLower(strings.TrimSpace(scanner.Text()))
+	if answer != "y" && answer != "yes" {
+		return errors.New("delete canceled")
+	}
+	return nil
 }
 
 type pauseClient struct {

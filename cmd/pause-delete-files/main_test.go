@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"net/url"
 	"os"
 	"reflect"
@@ -33,6 +34,29 @@ const deleteFilesHTML = `
   </body>
 </html>
 `
+
+func TestConfirmDelete(t *testing.T) {
+	var prompt bytes.Buffer
+	if err := confirmDelete(strings.NewReader("yes\n"), &prompt, 25); err != nil {
+		t.Fatal(err)
+	}
+
+	want := "Are you sure to delete 25 files? "
+	if prompt.String() != want {
+		t.Fatalf("prompt = %q, want %q", prompt.String(), want)
+	}
+}
+
+func TestConfirmDeleteCanceled(t *testing.T) {
+	var prompt bytes.Buffer
+	err := confirmDelete(strings.NewReader("no\n"), &prompt, 25)
+	if err == nil {
+		t.Fatal("confirmDelete() succeeded")
+	}
+	if err.Error() != "delete canceled" {
+		t.Fatalf("error = %q, want delete canceled", err)
+	}
+}
 
 func TestParseFiles(t *testing.T) {
 	parser := &deleteFormParser{}
