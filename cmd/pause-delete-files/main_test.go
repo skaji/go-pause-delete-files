@@ -27,6 +27,11 @@ const deleteFilesHTML = `
           <td class="modified">Tue, 02 Jun 2026 00:00:00 GMT</td>
         </tr>
         <tr>
+          <td><input type="checkbox" name="pause99_delete_files_FILE" value="Example-0.01.scheduled"></td>
+          <td class="file">Example-0.01.scheduled</td>
+          <td class="modified">Scheduled for deletion (due at Tue, 30 Jun 2026 04:06:23 GMT)</td>
+        </tr>
+        <tr>
           <td><input type="checkbox" name="pause99_delete_files_FILE" value="Example-0.01.tar.gz"></td>
           <td class="file indexed">Example-0.01.tar.gz [indexed]</td>
           <td class="modified">Wed, 03 Jun 2026 00:00:00 GMT</td>

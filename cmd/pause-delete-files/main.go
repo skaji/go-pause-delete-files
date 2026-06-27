@@ -345,11 +345,18 @@ func (p *deleteFormParser) listedFileFromInput(input *html.Node) *listedFile {
 		return nil
 	}
 	row := p.htmlAncestor(input, "tr")
+	if p.listedFileScheduledForDeletion(row) {
+		return nil
+	}
 	return &listedFile{
 		name:     name,
 		modified: p.listedFileModified(row),
 		indexed:  p.listedFileIndexed(row),
 	}
+}
+
+func (p *deleteFormParser) listedFileScheduledForDeletion(row *html.Node) bool {
+	return strings.Contains(p.htmlTextByClass(row, "modified"), "Scheduled for deletion")
 }
 
 func (p *deleteFormParser) listedFileModified(row *html.Node) string {
