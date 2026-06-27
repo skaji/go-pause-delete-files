@@ -130,37 +130,11 @@ func (c *pauseClient) deleteFiles(ctx context.Context, form deleteForm, files []
 	}
 	values.Set(deleteButton, form.submitValue)
 
-	if form.method == "" {
-		form.method = http.MethodGet
-	}
-
-	var req *http.Request
-	var err error
-	switch strings.ToUpper(form.method) {
-	case http.MethodPost:
-		req, err = http.NewRequestWithContext(ctx, http.MethodPost, form.action, strings.NewReader(values.Encode()))
-		if err == nil {
-			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		}
-	case http.MethodGet:
-		u, parseErr := url.Parse(form.action)
-		if parseErr != nil {
-			return parseErr
-		}
-		query := u.Query()
-		for key, vals := range values {
-			for _, val := range vals {
-				query.Add(key, val)
-			}
-		}
-		u.RawQuery = query.Encode()
-		req, err = http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
-	default:
-		return fmt.Errorf("unsupported form method %q", form.method)
-	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, form.action, strings.NewReader(values.Encode()))
 	if err != nil {
 		return err
 	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	c.setAuth(req)
 
 	resp, err := c.httpClient.Do(req)
@@ -208,7 +182,6 @@ func readDeleteList(path string) ([]string, error) {
 
 type deleteForm struct {
 	action      string
-	method      string
 	values      url.Values
 	submitValue string
 }
@@ -261,7 +234,6 @@ func parseDeleteForm(r io.Reader) (deleteForm, error) {
 
 	form := deleteForm{
 		action:      action,
-		method:      strings.ToUpper(attr(formNode, "method")),
 		values:      url.Values{},
 		submitValue: "Delete",
 	}

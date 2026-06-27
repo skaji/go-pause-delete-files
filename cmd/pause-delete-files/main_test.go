@@ -59,9 +59,6 @@ func TestParseDeleteForm(t *testing.T) {
 	if got.action != deleteFilesURL {
 		t.Fatalf("action = %q, want %q", got.action, deleteFilesURL)
 	}
-	if got.method != "POST" {
-		t.Fatalf("method = %q, want POST", got.method)
-	}
 	if got.submitValue != "delete selected files" {
 		t.Fatalf("submitValue = %q", got.submitValue)
 	}
