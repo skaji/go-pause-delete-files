@@ -256,11 +256,11 @@ func (p *deleteFormParser) parseFiles(r io.Reader) ([]listedFile, error) {
 	}
 
 	var files []listedFile
-	p.walk(root, func(n *html.Node) {
-		if n.Type != html.ElementNode || n.Data != "input" || p.attr(n, "name") != fileInputName {
+	p.walkHTML(root, func(n *html.Node) {
+		if n.Type != html.ElementNode || n.Data != "input" || p.htmlAttr(n, "name") != fileInputName {
 			return
 		}
-		file := p.listedFile(n)
+		file := p.listedFileFromInput(n)
 		if file.name != "" {
 			files = append(files, file)
 		}
@@ -284,7 +284,7 @@ func (p *deleteFormParser) parseDeleteForm(r io.Reader) (*deleteForm, error) {
 		return nil, fmt.Errorf("could not find form containing %s", fileInputName)
 	}
 
-	action := p.attr(formNode, "action")
+	action := p.htmlAttr(formNode, "action")
 	if action == "" {
 		action = deleteFilesURL
 	} else {
@@ -304,17 +304,17 @@ func (p *deleteFormParser) parseDeleteForm(r io.Reader) (*deleteForm, error) {
 		values:      url.Values{},
 		submitValue: "Delete",
 	}
-	p.walk(formNode, func(n *html.Node) {
+	p.walkHTML(formNode, func(n *html.Node) {
 		if n.Type != html.ElementNode || n.Data != "input" {
 			return
 		}
-		name := p.attr(n, "name")
+		name := p.htmlAttr(n, "name")
 		if name == deleteButton {
-			form.submitValue = p.attr(n, "value")
+			form.submitValue = p.htmlAttr(n, "value")
 			return
 		}
 		if name == fileInputName {
-			file := p.listedFile(n)
+			file := p.listedFileFromInput(n)
 			if file.name != "" {
 				form.files = append(form.files, file)
 			}
@@ -323,11 +323,11 @@ func (p *deleteFormParser) parseDeleteForm(r io.Reader) (*deleteForm, error) {
 		if name == "" {
 			return
 		}
-		switch strings.ToLower(p.attr(n, "type")) {
+		switch strings.ToLower(p.htmlAttr(n, "type")) {
 		case "checkbox", "radio", "submit", "button", "image", "file":
 			return
 		}
-		form.values.Add(name, p.attr(n, "value"))
+		form.values.Add(name, p.htmlAttr(n, "value"))
 	})
 	slices.SortFunc(form.files, func(a, b listedFile) int {
 		return strings.Compare(a.name, b.name)
@@ -339,74 +339,17 @@ func (p *deleteFormParser) parseDeleteForm(r io.Reader) (*deleteForm, error) {
 	return form, nil
 }
 
-func (p *deleteFormParser) listedFile(input *html.Node) listedFile {
-	row := p.ancestor(input, "tr")
-	fileCell := p.elementByClass(row, "file")
-	indexed := "NA"
-	if p.hasClass(fileCell, "indexed") {
-		indexed = "indexed"
-	}
-
+func (p *deleteFormParser) listedFileFromInput(input *html.Node) listedFile {
+	row := p.htmlAncestor(input, "tr")
 	return listedFile{
-		name:     p.attr(input, "value"),
-		modified: p.modified(row),
-		indexed:  indexed,
+		name:     p.htmlAttr(input, "value"),
+		modified: p.listedFileModified(row),
+		indexed:  p.listedFileIndexed(row),
 	}
 }
 
-func (p *deleteFormParser) findForm(root *html.Node) *html.Node {
-	var found *html.Node
-	p.walk(root, func(n *html.Node) {
-		if found != nil || n.Type != html.ElementNode || n.Data != "form" {
-			return
-		}
-		hasFileInput := false
-		p.walk(n, func(child *html.Node) {
-			if child.Type == html.ElementNode && child.Data == "input" && p.attr(child, "name") == fileInputName {
-				hasFileInput = true
-			}
-		})
-		if hasFileInput {
-			found = n
-		}
-	})
-	return found
-}
-
-func (p *deleteFormParser) ancestor(n *html.Node, name string) *html.Node {
-	for n = n.Parent; n != nil; n = n.Parent {
-		if n.Type == html.ElementNode && n.Data == name {
-			return n
-		}
-	}
-	return nil
-}
-
-func (p *deleteFormParser) textByClass(root *html.Node, class string) string {
-	element := p.elementByClass(root, class)
-	if element == nil {
-		return ""
-	}
-	return p.text(element)
-}
-
-func (p *deleteFormParser) elementByClass(root *html.Node, class string) *html.Node {
-	if root == nil {
-		return nil
-	}
-
-	var element *html.Node
-	p.walk(root, func(n *html.Node) {
-		if element != nil || n.Type != html.ElementNode || !p.hasClass(n, class) {
-			return
-		}
-		element = n
-	})
-	return element
-}
-
-func (p *deleteFormParser) modified(row *html.Node) string {
-	value := p.textByClass(row, "modified")
+func (p *deleteFormParser) listedFileModified(row *html.Node) string {
+	value := p.htmlTextByClass(row, "modified")
 	if value == "" {
 		return ""
 	}
@@ -417,14 +360,73 @@ func (p *deleteFormParser) modified(row *html.Node) string {
 	return t.UTC().Format(time.RFC3339)
 }
 
-func (p *deleteFormParser) walk(n *html.Node, f func(*html.Node)) {
+func (p *deleteFormParser) listedFileIndexed(row *html.Node) string {
+	fileCell := p.htmlElementByClass(row, "file")
+	if p.htmlHasClass(fileCell, "indexed") {
+		return "indexed"
+	}
+	return "NA"
+}
+
+func (p *deleteFormParser) findForm(root *html.Node) *html.Node {
+	var found *html.Node
+	p.walkHTML(root, func(n *html.Node) {
+		if found != nil || n.Type != html.ElementNode || n.Data != "form" {
+			return
+		}
+		hasFileInput := false
+		p.walkHTML(n, func(child *html.Node) {
+			if child.Type == html.ElementNode && child.Data == "input" && p.htmlAttr(child, "name") == fileInputName {
+				hasFileInput = true
+			}
+		})
+		if hasFileInput {
+			found = n
+		}
+	})
+	return found
+}
+
+func (p *deleteFormParser) htmlAncestor(n *html.Node, name string) *html.Node {
+	for n = n.Parent; n != nil; n = n.Parent {
+		if n.Type == html.ElementNode && n.Data == name {
+			return n
+		}
+	}
+	return nil
+}
+
+func (p *deleteFormParser) htmlTextByClass(root *html.Node, class string) string {
+	element := p.htmlElementByClass(root, class)
+	if element == nil {
+		return ""
+	}
+	return p.htmlText(element)
+}
+
+func (p *deleteFormParser) htmlElementByClass(root *html.Node, class string) *html.Node {
+	if root == nil {
+		return nil
+	}
+
+	var element *html.Node
+	p.walkHTML(root, func(n *html.Node) {
+		if element != nil || n.Type != html.ElementNode || !p.htmlHasClass(n, class) {
+			return
+		}
+		element = n
+	})
+	return element
+}
+
+func (p *deleteFormParser) walkHTML(n *html.Node, f func(*html.Node)) {
 	f(n)
 	for child := n.FirstChild; child != nil; child = child.NextSibling {
-		p.walk(child, f)
+		p.walkHTML(child, f)
 	}
 }
 
-func (p *deleteFormParser) attr(n *html.Node, key string) string {
+func (p *deleteFormParser) htmlAttr(n *html.Node, key string) string {
 	for _, a := range n.Attr {
 		if a.Key == key {
 			return a.Val
@@ -433,11 +435,11 @@ func (p *deleteFormParser) attr(n *html.Node, key string) string {
 	return ""
 }
 
-func (p *deleteFormParser) hasClass(n *html.Node, class string) bool {
+func (p *deleteFormParser) htmlHasClass(n *html.Node, class string) bool {
 	if n == nil {
 		return false
 	}
-	for _, got := range strings.Fields(p.attr(n, "class")) {
+	for _, got := range strings.Fields(p.htmlAttr(n, "class")) {
 		if got == class {
 			return true
 		}
@@ -445,9 +447,9 @@ func (p *deleteFormParser) hasClass(n *html.Node, class string) bool {
 	return false
 }
 
-func (p *deleteFormParser) text(n *html.Node) string {
+func (p *deleteFormParser) htmlText(n *html.Node) string {
 	var fields []string
-	p.walk(n, func(n *html.Node) {
+	p.walkHTML(n, func(n *html.Node) {
 		if n.Type == html.TextNode {
 			fields = append(fields, strings.Fields(n.Data)...)
 		}
