@@ -97,6 +97,29 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	return err
 }
 
+func readDeleteList(path string) ([]string, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = file.Close() }()
+
+	var files []string
+	scanner := bufio.NewScanner(file)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Fields(line)
+		files = append(files, fields[0])
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+	return files, nil
+}
+
 func confirmDelete(r io.Reader, w io.Writer, n int) error {
 	if _, err := fmt.Fprintf(w, "Are you sure to delete %d files? ", n); err != nil {
 		return err
@@ -183,29 +206,6 @@ func (c *pauseClient) deleteFiles(ctx context.Context, form *deleteForm, files [
 func (c *pauseClient) setAuth(req *http.Request) {
 	req.SetBasicAuth(c.username, c.password)
 	req.Header.Set("User-Agent", defaultUserAgent)
-}
-
-func readDeleteList(path string) ([]string, error) {
-	file, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = file.Close() }()
-
-	var files []string
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		fields := strings.Fields(line)
-		files = append(files, fields[0])
-	}
-	if err := scanner.Err(); err != nil {
-		return nil, err
-	}
-	return files, nil
 }
 
 type deleteForm struct {
